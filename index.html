@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>실시간 시계</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#111827;
+      --accent:#60a5fa;
+      --text:#e6eef8;
+      --muted:#9aa6bf;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:linear-gradient(180deg, var(--bg), #071126 120%);
+      color:var(--text);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:12px;
+      padding:28px;
+      width:min(520px, 96%);
+      box-shadow: 0 8px 30px rgba(2,6,23,0.6);
+      text-align:center;
+    }
+    .title{font-size:14px;color:var(--muted);letter-spacing:0.08em;margin-bottom:8px;}
+    .time{
+      font-size:64px;
+      font-weight:600;
+      line-height:1;
+      margin:6px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .date{color:var(--muted);font-size:16px;margin-bottom:14px;}
+    .controls{
+      display:flex;
+      gap:8px;
+      justify-content:center;
+      flex-wrap:wrap;
+      margin-top:8px;
+    }
+    .btn, select, label {background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text);padding:8px 12px;border-radius:10px;font-size:14px}
+    .btn{cursor:pointer}
+    .small{font-size:12px;color:var(--muted);margin-top:10px}
+    .tz-select{min-width:160px}
+    @media (max-width:420px){
+      .time{font-size:44px}
+      .card{padding:18px}
+    }
+  </style>
+</head>
+<body>
+  <div class="card" role="region" aria-label="실시간 시계">
+    <div class="title">현재 시간</div>
+    <div id="time" class="time" aria-live="polite">--:--:--</div>
+    <div id="date" class="date">----</div>
+
+    <div class="controls" role="group" aria-label="시계 설정">
+      <label>
+        <input type="checkbox" id="hour12" /> 12시간제
+      </label>
+
+      <select id="tz" class="tz-select" title="타임존 선택">
+        <option value="browser">브라우저 로컬</option>
+        <option value="Asia/Seoul">Asia/Seoul (한국)</option>
+        <option value="UTC">UTC</option>
+        <option value="America/New_York">America/New_York (뉴욕)</option>
+        <option value="Europe/London">Europe/London (런던)</option>
+      </select>
+
+      <button id="compact" class="btn" title="초 표시 토글">초 숨기기</button>
+      <button id="copy" class="btn" title="현재 시간 복사">시간 복사</button>
+    </div>
+
+    <div class="small">※ 날짜/시간 포맷은 브라우저 로케일을 따릅니다.</div>
+  </div>
+
+  <script>
+    // 요소
+    const elTime = document.getElementById('time');
+    const elDate = document.getElementById('date');
+    const chk12 = document.getElementById('hour12');
+    const tzSelect = document.getElementById('tz');
+    const btnCompact = document.getElementById('compact');
+    const btnCopy = document.getElementById('copy');
+
+    // 상태
+    let showSeconds = true;
+
+    btnCompact.addEventListener('click', () => {
+      showSeconds = !showSeconds;
+      btnCompact.textContent = showSeconds ? '초 숨기기' : '초 표시';
+    });
+
+    btnCopy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(elTime.textContent + ' ' + elDate.textContent);
+        btnCopy.textContent = '복사됨!';
+        setTimeout(() => btnCopy.textContent = '시간 복사', 1200);
+      } catch (e) {
+        btnCopy.textContent = '복사 실패';
+        setTimeout(() => btnCopy.textContent = '시간 복사', 1200);
+      }
+    });
+
+    function updateClock() {
+      const tzValue = tzSelect.value;
+      const timeZone = tzValue === 'browser' ? undefined : tzValue; // undefined -> 브라우저 로컬
+      const now = new Date();
+
+      // Intl 옵션: 초를 상황에 따라 포함
+      const timeOptions = {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: showSeconds ? '2-digit' : undefined,
+        hour12: chk12.checked,
+        timeZone
+      };
+
+      const dateOptions = {
+        weekday: 'short', year: 'numeric', month: 'short', day: '2-digit', taimeZone
+      };
+
+      // 시계 문자열 (숫자 넷칭 정렬 때문에 Intl 사용)
+      const timeStr = new Intl.DateTimeFormat(navigator.language || 'ko-KR', timeOptions)
+                        .format(now).replace(/\u200E/g, ''); // LTR marks 제거
+      const dateStr = new Intl.DateTimeFormat(navigator.language || 'ko-KR', dateOptions)
+                        .format(now).replace(/\u200E/g, '');
+
+      elTime.textContent = timeStr;
+      elDate.textContent = dateStr;
+    }
+
+    // 타이머: 매 250ms마다 한 번 갱신하면 초 전환 시 딜레이 없이 자연스럽습니다.
+    updateClock();
+    setInterval(updateClock, 250);
+
+    // 키보드 접근성: 스페이스/엔터로 버튼 작동
+    document.querySelectorAll('.btn').forEach(b => {
+      b.tabIndex = 0;
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); }
+      });
+    });
+  </script>
+</body>
+</html>
